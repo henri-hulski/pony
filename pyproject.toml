@@ -1,0 +1,59 @@
+# Not a Python project: the stubs are copied into other distributions, see README.md.
+# This file only configures the tools.
+
+[tool.ruff]
+target-version = "py311"
+include = ["pony-stubs/**/*.pyi", "tools/*.py", "tests/*.py"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "PYI", "TC", "RUF"]
+ignore = ["E501"]
+future-annotations = true
+
+[tool.ruff.lint.isort]
+extra-standard-library = ["typing_extensions"]
+known-first-party = ["pony"]
+
+[tool.ruff.lint.per-file-ignores]
+"__init__.pyi" = ["F403"]
+
+[tool.pyright]
+pythonVersion = "3.11"
+include = ["pony-stubs", "tools", "tests"]
+extraPaths = ["tools"]
+
+[[tool.pyright.executionEnvironments]]
+root = "pony-stubs/orm/dbproviders"
+extraPaths = ["."]
+reportIncompatibleMethodOverride = false
+reportMissingImports = false
+
+[[tool.pyright.executionEnvironments]]
+root = "pony-stubs/utils"
+extraPaths = ["."]
+reportIncompatibleVariableOverride = false
+
+[tool.mypy]
+python_version = "3.11"
+files = ["pony-stubs", "tools", "tests"]
+check_untyped_defs = true
+warn_redundant_casts = true
+warn_unused_ignores = true
+disable_error_code = ["misc", "override"]
+
+# Bottle and Flask-Login don't ship type information.
+[[tool.mypy.overrides]]
+module = ["bottle.*", "flask_login.*"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+module = ["MySQLdb.*", "pymysql.*", "psycopg2.*", "psycopg2cffi.*", "cx_Oracle.*"]
+ignore_missing_imports = true
+
+# The stubs leave what is not annotated in the source untyped, the scripts are typed.
+[[tool.mypy.overrides]]
+module = ["generate_stubs", "check", "tests.*"]
+disallow_untyped_defs = true
+disallow_incomplete_defs = true
+disallow_untyped_calls = true
+warn_return_any = true
