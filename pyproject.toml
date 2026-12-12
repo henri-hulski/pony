@@ -150,16 +150,12 @@ warn_redundant_casts = true
 warn_unused_ignores = true
 exclude = [
     "pony/orm/tests/fixtures\\.py",
-    "pony/orm/examples/bottle_example\\.py",
-    "pony/orm/integration",
-    "pony/thirdparty",
-    "pony/flask",
 ]
 
-# Vendored or optional code that is followed for types but not checked.
+# Bottle and Flask-Login don't ship type information.
 [[tool.mypy.overrides]]
-module = ["pony.thirdparty.*", "pony.flask.*", "pony.orm.integration.*"]
-ignore_errors = true
+module = ["bottle.*", "flask_login.*"]
+ignore_missing_imports = true
 
 # The DB drivers are optional dependencies: don't report them as missing.
 [[tool.mypy.overrides]]

@@ -52,7 +52,7 @@ if sys.version_info >= (3,):  # lets type checkers skip the Python 2 branch
     from inspect import getfullargspec
 
     def get_init(cls: type) -> Callable[..., None]:
-        return cls.__init__
+        return cls.__init__  # type: ignore[misc]
 
 else:
     class getfullargspec:
@@ -175,7 +175,7 @@ class FunctionMaker:
         func.__dict__ = getattr(self, "dict", {})
         func.__defaults__ = getattr(self, "defaults", ())
         func.__kwdefaults__ = getattr(self, "kwonlydefaults", None)
-        func.__annotations__ = getattr(self, "annotations", None)  # pyright: ignore[reportFunctionMemberAccess]
+        func.__annotations__ = getattr(self, "annotations", None)  # type: ignore[assignment]
         callermodule = sys._getframe(3).f_globals.get("__name__", "?")
         func.__module__ = getattr(self, "module", callermodule)
         func.__dict__.update(kw)
@@ -278,7 +278,7 @@ def decorator(
         if inspect.isclass(caller):
             name = caller.__name__.lower()
             callerfunc = get_init(caller)
-            doc = (
+            doc: str | None = (
                 "decorator(%s) converts functions/generators into "
                 "factories of %s objects" % (caller.__name__, caller.__name__)
             )
@@ -290,8 +290,8 @@ def decorator(
             fun = getfullargspec(callerfunc).args[0]  # first arg
         else:  # assume caller is an object with a __call__ method
             name = caller.__class__.__name__.lower()
-            callerfunc = caller.__call__.__func__
-            doc = caller.__call__.__doc__
+            callerfunc = caller.__call__.__func__  # type: ignore[operator]
+            doc = caller.__call__.__doc__  # type: ignore[operator]
             fun = getfullargspec(callerfunc).args[1]  # second arg
         evaldict = callerfunc.__globals__.copy()
         evaldict["_call_"] = caller
