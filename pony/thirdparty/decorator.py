@@ -34,6 +34,11 @@ for the documentation.
 
 from __future__ import annotations
 from collections.abc import Callable
+from typing import TYPE_CHECKING, Any, TypeVar, overload
+
+if TYPE_CHECKING:
+    import builtins
+    from types import FunctionType
 
 __version__ = "3.4.0"
 
@@ -43,10 +48,10 @@ import inspect
 import re
 import sys
 
-if sys.version >= "3":
+if sys.version_info >= (3,):  # lets type checkers skip the Python 2 branch
     from inspect import getfullargspec
 
-    def get_init(cls):
+    def get_init(cls: type) -> Callable[..., None]:
         return cls.__init__
 
 else:
@@ -68,6 +73,8 @@ else:
         return cls.__init__.im_func
 
 
+_F = TypeVar("_F", bound=Callable[..., Any])
+
 DEF = re.compile(r"\s*def\s*([_\w][_\w\d]*)\s*\(")
 
 
@@ -79,15 +86,31 @@ class FunctionMaker:
     methods update and make.
     """
 
+    # Some of these attributes are set with setattr() in __init__().
+    # "dict" shadows the builtin in the class body, hence "builtins.dict".
+    name: str
+    doc: str | None
+    module: str
+    signature: str
+    shortsignature: str | None
+    args: list[str]
+    varargs: str | None
+    varkw: str | None
+    defaults: tuple[Any, ...] | None
+    kwonlyargs: list[str]
+    kwonlydefaults: builtins.dict[str, Any] | None
+    annotations: builtins.dict[str, Any]
+    dict: builtins.dict[str, Any]
+
     def __init__(
         self,
-        func: Callable | None = None,
+        func: Callable[..., Any] | None = None,
         name: str | None = None,
         signature: str | None = None,
-        defaults: tuple | None = None,
+        defaults: tuple[Any, ...] | None = None,
         doc: str | None = None,
         module: str | None = None,
-        funcdict: dict[str, object] | None = None,
+        funcdict: builtins.dict[str, object] | None = None,
     ) -> None:
         self.shortsignature = signature
         if func:
@@ -145,19 +168,25 @@ class FunctionMaker:
         if not hasattr(self, "signature"):
             raise TypeError("You are decorating a non function: %s" % func)
 
-    def update(self, func: Callable, **kw) -> None:
+    def update(self, func: FunctionType, **kw: Any) -> None:
         "Update the signature of func with the data in self"
         func.__name__ = self.name
         func.__doc__ = getattr(self, "doc", None)
         func.__dict__ = getattr(self, "dict", {})
         func.__defaults__ = getattr(self, "defaults", ())
         func.__kwdefaults__ = getattr(self, "kwonlydefaults", None)
-        func.__annotations__ = getattr(self, "annotations", None)
+        func.__annotations__ = getattr(self, "annotations", None)  # pyright: ignore[reportFunctionMemberAccess]
         callermodule = sys._getframe(3).f_globals.get("__name__", "?")
         func.__module__ = getattr(self, "module", callermodule)
         func.__dict__.update(kw)
 
-    def make(self, src_templ, evaldict=None, addsource=False, **attrs):
+    def make(
+        self,
+        src_templ: str,
+        evaldict: builtins.dict[str, Any] | None = None,
+        addsource: bool = False,
+        **attrs: Any,
+    ) -> FunctionType:
         "Make a new function from a given template and update the signature"
         src = src_templ % vars(self)  # expand name and signature
         evaldict = evaldict or {}
@@ -165,6 +194,7 @@ class FunctionMaker:
         if mo is None:
             raise SyntaxError("not a valid function template\n%s" % src)
         name = mo.group(1)  # extract the function name
+        assert self.shortsignature is not None  # set together with signature
         names = set(
             [name] + [arg.strip(" *") for arg in self.shortsignature.split(",")]
         )
@@ -190,15 +220,15 @@ class FunctionMaker:
     @classmethod
     def create(
         cls,
-        obj,
-        body,
-        evaldict,
-        defaults=None,
-        doc=None,
-        module=None,
-        addsource=True,
-        **attrs,
-    ):
+        obj: str | Callable[..., Any],
+        body: str,
+        evaldict: builtins.dict[str, Any] | None,
+        defaults: tuple[Any, ...] | None = None,
+        doc: str | None = None,
+        module: str | None = None,
+        addsource: bool = True,
+        **attrs: Any,
+    ) -> FunctionType:
         """
         Create a function from the strings name, signature and body.
         evaldict is the evaluation dictionary. If addsource is true an attribute
@@ -220,7 +250,15 @@ class FunctionMaker:
         )
 
 
-def decorator(caller: Callable, func: Callable | None = None) -> Callable:
+@overload
+def decorator(
+    caller: Callable[..., Any], func: None = None
+) -> Callable[[Callable[..., Any]], Callable[..., Any]]: ...
+@overload
+def decorator(caller: Callable[..., Any], func: _F) -> _F: ...
+def decorator(
+    caller: Callable[..., Any], func: Callable[..., Any] | None = None
+) -> Callable[..., Any]:
     """
     decorator(caller) converts a caller function into a decorator;
     decorator(caller, func) decorates a function using a caller.
@@ -272,7 +310,7 @@ def decorator(caller: Callable, func: Callable | None = None) -> Callable:
 ######################### contextmanager ########################
 
 
-def __call__(self, func):
+def __call__(self: Any, func: Callable[..., Any]) -> FunctionType:
     "Context manager decorator"
     return FunctionMaker.create(
         func,
@@ -284,8 +322,10 @@ def __call__(self, func):
 
 from contextlib import _GeneratorContextManager
 
-ContextManager = type(
+ContextManager: type = type(
     "ContextManager", (_GeneratorContextManager,), dict(__call__=__call__)
 )
 
-contextmanager = decorator(ContextManager)
+contextmanager: Callable[[Callable[..., Any]], Callable[..., Any]] = decorator(
+    ContextManager
+)
